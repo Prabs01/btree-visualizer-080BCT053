@@ -1,0 +1,94 @@
+cmake_minimum_required(VERSION 3.20...3.30)
+project(BTreeVisualizer LANGUAGES CXX)
+
+# -------------------------
+# C++ standard
+# -------------------------
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# -------------------------
+# macOS SDK handling
+# -------------------------
+if(APPLE)
+    execute_process(
+        COMMAND xcrun --show-sdk-path
+        OUTPUT_VARIABLE CMAKE_OSX_SYSROOT
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+endif()
+
+# -------------------------
+# SFML dependency setup
+# -------------------------
+include(FetchContent)
+
+# Try SFML 3.x first
+find_package(SFML 3 QUIET)
+
+if(NOT SFML_FOUND)
+    message(STATUS "SFML 3 not found. Fetching SFML 3.0.x from GitHub...")
+
+    FetchContent_Declare(
+        SFML
+        GIT_REPOSITORY https://github.com/SFML/SFML.git
+        GIT_TAG origin/3.0.x
+    )
+
+    # Disable unneeded modules
+    set(SFML_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
+    set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+    set(SFML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(SFML_BUILD_TEST_SUITE OFF CACHE BOOL "" FORCE)
+
+    FetchContent_MakeAvailable(SFML)
+endif()
+
+# -------------------------
+# Executable setup
+# -------------------------
+add_executable(btree_visual btree_visual.cpp)
+
+# -------------------------
+# SFML linking
+if(TARGET SFML::SFML)
+    # SFML 3.x
+    target_link_libraries(btree_visual PRIVATE SFML::SFML)
+elseif(TARGET sfml-graphics)
+    # SFML 2.x fallback
+    if(WIN32)
+        target_link_libraries(btree_visual PRIVATE sfml-graphics sfml-window sfml-system sfml-main)
+    else()
+        target_link_libraries(btree_visual PRIVATE sfml-graphics sfml-window sfml-system)
+    endif()
+else()
+    message(FATAL_ERROR "SFML could not be found or built properly.")
+endif()
+
+# Pass the absolute path to assets directory as a preprocessor definition
+target_compile_definitions(btree_visual PRIVATE ASSETS_PATH="${CMAKE_SOURCE_DIR}/assets")
+
+# -------------------------
+# Copy assets to build directory
+# -------------------------
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+
+# -------------------------
+# Windows: copy required SFML DLLs
+# -------------------------
+if(WIN32 AND TARGET sfml-graphics)
+    add_custom_command(TARGET btree_visual POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:sfml-graphics>
+            $<TARGET_FILE:sfml-window>
+            $<TARGET_FILE:sfml-system>
+            $<TARGET_FILE_DIR:btree_visual>
+    )
+endif()
+
+# -------------------------
+# Installation
+# -------------------------
+install(TARGETS btree_visual DESTINATION bin)
+install(DIRECTORY assets DESTINATION bin)
